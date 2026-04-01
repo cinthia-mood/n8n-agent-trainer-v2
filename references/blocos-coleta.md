@@ -9,6 +9,18 @@ Cada bloco tem destino diferente. Nunca misturar.
 | Bloco 3 — Regras operacionais | RAG (regras-operacionais.md) + partes no Prompt |
 | Bloco 4 — Comportamento | Prompt (prompt-comportamento.md) — NUNCA no RAG |
 
+## Formas de Entrada — Resumo
+
+| Tipo de Insumo | Workflow |
+|---|---|
+| Formulário preenchido | Extrair por bloco conforme seções abaixo |
+| Documento de posicionamento | Leia `references/positioning-integration.md` antes de avançar |
+| Tabela CSV de procedimentos | Use como entrada para Bloco 2 — ver instruções no Bloco 2 |
+| Áudio transcrito | Tratar como formulário — extrair por bloco |
+| Mistura de tipos | Combinar: posicionamento → Bloco 4, CSV → Bloco 2, formulário → demais |
+
+> **Filosofia Mood:** nunca apresentar formulário em branco. Preencha o que já sabe (seja do CSV, do documento de posicionamento ou do segmento). O cliente apenas valida e completa.
+
 ---
 
 ## Bloco 1 — Informações do Negócio
@@ -38,6 +50,22 @@ Cada bloco tem destino diferente. Nunca misturar.
 ## Bloco 2 — Catálogo de Serviços
 
 *Destino: RAG → PROC_001.md, PROC_002.md... (um por procedimento)*
+
+**Formas de entrada aceitas para o catálogo:**
+
+1. **Documento/formulário** — coletar campo a campo com o cliente
+2. **Tabela CSV** — extrair colunas e transformar em texto (ver mapeamento abaixo):
+   - `PROCEDIMENTO` → nome principal do PROC
+   - `VARIAÇÕES_NOMENCLATURA` → sinônimos (campo Sinônimos do PROC)
+   - `CATEGORIA` → categoria do PROC
+   - `PROFISSIONAL` → campo Profissional do PROC + metadado Supabase (`profissional`)
+   - `TEMPO_REALIZAÇÃO` → campo Duração do PROC
+   - `TEMPO_MÉDIO_RETORNO` → campo Régua de Retorno do PROC
+   - `INDICADO_PARA` → campo "Para quem é indicado" do PROC
+   - `VALOR` → campo Valor (verificar se pode divulgar)
+
+> **Atenção:** A tabela CSV é ferramenta de entrada da skill. NÃO sobe para o Supabase.
+> O Supabase recebe apenas os arquivos PROC_XXX gerados a partir dela (texto corrido, não tabela).
 
 **Para cada serviço/procedimento, coletar:**
 

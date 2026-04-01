@@ -58,6 +58,8 @@ Pergunte ao usuário (ou extraia do documento/formulário trazido):
 
 **Se o usuário trouxer documento de posicionamento:** leia `references/positioning-integration.md` e extraia o posicionamento antes de avançar. O posicionamento alimenta diretamente o Bloco 4 (comportamento do agente).
 
+**Se o usuário trouxer tabela CSV de procedimentos:** leia e extraia as colunas como entrada para os PROCs. Colunas úteis: PROCEDIMENTO, CATEGORIA, PROFISSIONAL, TEMPO_REALIZAÇÃO, TEMPO_MÉDIO_RETORNO, VARIAÇÕES_NOMENCLATURA, VALOR, INDICADO_PARA. A tabela é ferramenta de entrada da skill — NÃO sobe para o Supabase. O RAG recebe apenas o texto gerado a partir dela (os arquivos PROC_XXX).
+
 **Saída desta fase:**
 - Resumo de escopo (1 parágrafo)
 - Estimativa de complexidade: simples (até 5 procedimentos) / médio (6-20) / complexo (21+)
@@ -128,10 +130,16 @@ POSICIONAMENTO (se disponível):
 ├── proc/
 │   ├── PROC_001_[nome].md       → RAG (Supabase)
 │   └── PROC_00N_[nome].md       → RAG (Supabase)
-├── regua-relacionamento.md      → RAG (Supabase)
+├── sintese/                     → RAG (Supabase) — apenas para agentes complexos (21+ procedimentos)
+│   └── [comparativo/combinacoes/guia-escolha].md
 ├── prompt-comportamento.md      → System Prompt n8n (NÃO vai pro Supabase)
+├── mapeamento-crm.md            → Desenvolvedor (NÃO vai pro Supabase, NÃO é RAG)
 └── pendencias.md                → Uso interno Mood
 ```
+
+> **Nota — `regua-relacionamento.md`:** não gerar como arquivo RAG separado. O ciclo de retorno de cada procedimento já está na seção "Régua de Retorno" de cada PROC_XXX.md. Os disparos automáticos (D-2, D+1, NPS, reengajamento) são configurados no CRM — não são responsabilidade do agente.
+
+> **Documentos de síntese:** necessários quando o agente precisa responder perguntas que cruzam múltiplos procedimentos (ex: "qual a diferença entre implante e protocolo All-on?"). Em vez de o modelo tentar sintetizar em tempo real (funciona mal com muitos documentos), criar um arquivo de resposta já pronta. Para agentes simples (até 10 procedimentos), não é necessário.
 
 ### Gerando conhecimento-negocio.md
 
@@ -159,7 +167,12 @@ Gere este arquivo apenas após o catálogo de procedimentos estar completo — o
 
 Leia `references/prompt-scep-template.md` para o template completo.
 
-Seções obrigatórias: identidade, condutas obrigatórias, condutas proibidas, tom + humanização (WhatsApp), fluxo SCEP com gatilhos Cialdini por etapa, triagem por tipo de procedimento, scripts de escalada com variações, exemplos certo vs. errado.
+> ⚠️ **Limite crítico:** O `prompt-comportamento.md` deve ter entre **500–1.500 tokens**.
+> Fonte: Anthropic docs + AWS best practices. Prompt acima de 1.500 tokens começa a degradar
+> recall e raciocínio à medida que o contexto cresce (histórico + RAG + tool calls chegam a 25-30K tokens totais).
+> Todo conhecimento factual vai no RAG — nunca no prompt.
+
+Seções obrigatórias: identidade, condutas obrigatórias, condutas proibidas, tom + humanização (WhatsApp), fluxo SCEP com gatilhos Cialdini por etapa, triagem por tipo de procedimento, scripts de escalada com variações, exemplos certo vs. errado (máx 5 exemplos — preço, foto, ambiguidade, objeção de valor, jailbreak).
 
 ### Gerando pendencias.md
 
@@ -191,12 +204,19 @@ Seções obrigatórias: identidade, condutas obrigatórias, condutas proibidas, 
 ## FASE 5 — Validação em Duas Camadas
 
 **Camada A — Validação técnica (Mood) — fazer antes de envolver o cliente:**
+- O prompt-comportamento está entre 500–1.500 tokens?
+- Há narrativas de negócio/profissionais no prompt que deveriam estar no RAG?
+- Scripts de comportamento aparecem em arquivos RAG? → mover para prompt
+- Tabelas no RAG (não convertidas para texto)?
 - Há campos ⏳ em algum PROC?
 - Há conflito de informação entre arquivos? (ex: valor diferente em dois lugares)
-- As contraindicações estão corretas e não contaminadas entre procedimentos?
+- As contraindicações estão corretas e não contaminadas entre procedimentos? (passivas — agente responde quando paciente menciona)
 - O prompt-comportamento cobre todos os fluxos críticos (escalada, triagem, preço, urgência)?
+- Regra de silenciamento após escalada existe no prompt?
+- Upsell é responsivo (paciente pergunta) ou proativo (agente oferece sem ser perguntado)?
 - A estrutura RAG vs. Prompt está separada corretamente?
-- A régua de relacionamento respeita o ciclo de cada procedimento?
+- Documentos de síntese necessários? (agente tem 21+ procedimentos ou recebe perguntas cross-doc frequentes?)
+- Informações de CRM/pipeline misturadas com RAG? → mover para mapeamento-crm.md
 
 **Camada B — Validação com o cliente (PDF):**
 
@@ -243,3 +263,94 @@ Leia `references/n8n-supabase-highlevel.md` para o checklist técnico completo d
 4. Se informação → crie ou atualize o PROC correto
 5. Dado negativo faltando? Adicione "A [empresa] NÃO [X]" no arquivo correto
 6. Se o agente inventa resposta que não existe: adicione treinamento explícito com a resposta correta em formato de afirmação direta
+
+---
+
+## Workflow: Auditar Treinamento Existente
+
+Use quando o usuário trouxer um treinamento já criado para revisar antes de ir para produção,
+ou para diagnosticar problemas em um agente já em uso.
+
+### Passo 1 — Ler o treinamento completo
+
+Leia todos os arquivos entregues. Se for PDF, converta com pdftotext. Não salte partes.
+
+### Passo 2 — Aplicar o Checklist de Auditoria
+
+Para cada arquivo, registrar: ✅ ok | ⚠️ problema | ❌ crítico (bloqueia produção)
+
+**PROMPT-COMPORTAMENTO:**
+- [ ] Tamanho: está entre 500–1.500 tokens? (acima de 1.500 = ❌ crítico)
+- [ ] Narrativas longas de profissionais / dados do negócio estão no prompt? → mover para RAG
+- [ ] Mais de 5 exemplos? → reduzir para os 5 mais críticos (preço, foto, ambiguidade, objeção de valor, jailbreak)
+- [ ] Regra de silenciamento após escalada existe?
+- [ ] Regra explícita de não quebrar links/URLs em duas linhas?
+- [ ] Limite de caracteres por mensagem definido? (padrão: 300 chars — nunca 200)
+- [ ] "Custa/custo" aparece? → substituir por "investimento/valor"
+- [ ] Scripts de upsell proativos (agente oferece sem o paciente perguntar)? → remover
+- [ ] "Vou verificar com a equipe" aparece? → substituir por escalada direta
+- [ ] Condutas proibidas incluem: diagnóstico, preço, resultado, análise de exame, link geral de menu?
+
+**CONHECIMENTO-NEGOCIO:**
+- [ ] Dados negativos presentes? (o que a empresa NÃO faz — reduz alucinação)
+- [ ] Narrativas longas de profissionais ainda no prompt? → mover para cá
+- [ ] Seções "Localização" e "Horário" têm 1-2 frases de contexto antes das listas?
+
+**REGRAS-OPERACIONAIS:**
+- [ ] Parcelamento: papel do agente explícito? (pode informar ou redireciona para humano?)
+- [ ] Prazo de confirmação de agendamento definido?
+- [ ] Silenciamento após escalada descrito?
+- [ ] Cancelamento/remarcação/no-show completos?
+
+**PROC_XXX — CADA PROCEDIMENTO:**
+- [ ] Sinônimos presentes? (como o CLIENTE chama — fundamental para busca vetorial)
+- [ ] "Como funciona" em linguagem leiga? (sem jargão técnico)
+- [ ] Contraindicações como seção dedicada? (passiva — não triagem ativa)
+- [ ] Perguntas de triagem definidas?
+- [ ] FAQ com 5-7 perguntas em formato P:/R:?
+- [ ] Objeções comuns mapeadas?
+- [ ] Régua de retorno com timing real em dias?
+- [ ] Scripts de comportamento ou "como o agente usa" no arquivo? → ❌ mover para prompt
+- [ ] Metadado `profissional` identificável? (dr-X / dra-Y / ambos)
+
+**ESTEIRA/UPSELL:**
+- [ ] O QUÊ sugerir está no RAG?
+- [ ] COMO sugerir está no prompt?
+- [ ] Upsell é responsivo (paciente pergunta) — não proativo?
+- [ ] Sequências separadas por profissional (sem misturar)?
+
+**ESTRUTURA GERAL:**
+- [ ] Scripts de comportamento em arquivos RAG? → mover para prompt
+- [ ] Tabelas Markdown no RAG? → converter para texto corrido
+- [ ] CRM/pipeline misturado com RAG? → mover para mapeamento-crm.md
+- [ ] Aniversário/reativação no treinamento? → são automações do CRM, não do agente
+
+### Passo 3 — Gerar Relatório de Auditoria
+
+```
+AUDITORIA — [Nome do Cliente] | v[X] | [Data]
+Segmento: [segmento] | Complexidade: [simples/médio/complexo]
+Total de arquivos: [X] | Total de PROCs: [X]
+
+SCORE GERAL: [X/Y critérios ok]
+
+CRÍTICOS ❌ (corrigir antes de produção):
+❌ [problema] — [arquivo] — [ação]
+
+IMPORTANTES ⚠️ (corrigir em até 7 dias):
+⚠️ [problema] — [arquivo] — [ação]
+
+CORRETOS ✅:
+✅ [item confirmado]
+
+AÇÕES RECOMENDADAS (ordem de impacto):
+1. [ação] — [impacto estimado]
+```
+
+### Passo 4 — Gerar as Correções
+
+Para cada item ❌ e ⚠️:
+- Gere apenas o trecho corrigido (não o documento inteiro)
+- Indique exatamente onde substituir
+- Se RAG: indicar para re-indexar no Supabase
+- Se Prompt: indicar para colar no System Message do n8n

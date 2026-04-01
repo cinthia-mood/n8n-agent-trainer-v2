@@ -22,6 +22,58 @@
 
 8. **Scripts de comportamento NUNCA vão no RAG** — qualquer instrução sobre como o agente deve falar, responder ou se comportar vai exclusivamente no `prompt-comportamento.md`. Se estiver no RAG, o agente pode recuperar o script fora de contexto e usá-lo como resposta quando não é adequado.
 
+9. **Frases de contexto antes de listas** — cada seção começa com 1-2 frases antes de dados, bullets ou tabelas
+   - Bom: "A Clínica X aceita as seguintes formas de pagamento: Pix, cartão de crédito e débito."
+   - Ruim: `## Formas de Pagamento` seguido direto de lista com `-`
+   - Por quê: o chunking por tokens corta no meio de seções. Se um chunk começa direto numa lista sem contexto, o modelo não sabe a qual tópico ela pertence. A frase de contexto garante semântica mesmo após o corte.
+
+10. **Tabelas → texto corrido antes de indexar** — tabelas Markdown quebram a busca vetorial
+    - Converter linhas de tabela em frases naturais antes de enviar ao Supabase
+    - Bom: "O clareamento dura em média 60 minutos e o resultado persiste por 12-18 meses com bons cuidados."
+    - Ruim: `| Clareamento | 60 min | 12-18 meses |`
+    - Exceção: tabelas são aceitáveis em arquivos que NÃO vão pro Supabase (mapeamento-crm.md, pendencias.md)
+
+---
+
+## Configuração de Chunking (para o nó de indexação no n8n)
+
+| Parâmetro | Valor Recomendado | Por quê |
+|---|---|---|
+| Chunk size | 300–500 tokens | Grande o suficiente para ter contexto, pequeno o suficiente para precisão |
+| Chunk overlap | 40–60 tokens (~10-15% do chunk) | Evita perda de informação no corte entre chunks |
+| Embedding model | text-embedding-ada-002 (OpenAI) | Compatível com o campo vector(1536) no Supabase |
+| Top K | 5–10 documentos | 5 para consultas simples, 10 para perguntas sobre múltiplos procedimentos |
+
+**Fonte:** AWS Prescriptive Guidance on RAG Best Practices + Anthropic Context Engineering.
+
+> **Nota prática:** O overlap garante que informações no final de um chunk também apareçam no início do próximo. Sem overlap, perguntas sobre detalhes de procedimentos longos podem retornar chunks incompletos — o chunk termina antes da informação relevante começar.
+
+---
+
+## Metadados Obrigatórios por Arquivo (Supabase)
+
+Cada chunk indexado deve ter no campo `metadata`:
+
+```json
+{
+  "source": "PROC_001_implante-dentario",
+  "type": "procedimento",
+  "client": "[nome-do-cliente]",
+  "version": "1.0",
+  "profissional": "dr-luiz"
+}
+```
+
+| Campo | Valores aceitos | Para que serve |
+|---|---|---|
+| `source` | nome do arquivo sem .md | Rastrear de onde veio o chunk |
+| `type` | procedimento / negocio / regras / sintese | Filtrar por tipo na busca |
+| `client` | slug do cliente (ex: aro-odontologia) | Isolamento multi-cliente |
+| `version` | 1.0, 1.1... | Controle de versão pós-atualização |
+| `profissional` | dr-[nome] / dra-[nome] / ambos | **Crítico:** filtra consultas por profissional |
+
+> **Por que `profissional` é crítico:** Sem esse campo, uma busca por "procedimentos do Dr. X" pode retornar documentos da Dra. Y misturados. Com o campo, a busca vetorial pode filtrar antes de retornar os resultados.
+
 ---
 
 ## Template: conhecimento-negocio.md
@@ -181,7 +233,7 @@ R: [Resposta]
 ## Régua de Retorno
 - Ciclo de retorno recomendado: [X dias/meses]
 - Lembrete disparar em: D+[ciclo-X dias] — para dar tempo de agendar
-- Mensagem de retorno: "[texto humanizado, máx 200 chars, sem bullet points]"
+- Mensagem de retorno: "[texto humanizado, máx 300 chars, sem bullet points]"
 - Gatilho de Cialdini: [Escassez real / Compromisso / Prova Social / Reciprocidade]
 
 > **Nota:** A régua de retorno informa o AGENTE sobre o ciclo para que ele possa responder perguntas do paciente. A **execução das automações** (disparo dos lembretes em D+X) é configurada no CRM (HighLevel ou similar) — não é responsabilidade do agente.

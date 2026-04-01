@@ -33,22 +33,42 @@ with (lists = 100);
 
 ### Indexação dos Arquivos .md
 
-Cada arquivo RAG é indexado separadamente. Sugestão de metadados:
+Cada arquivo RAG é indexado separadamente. Metadados obrigatórios:
 
 ```json
 {
   "source": "PROC_001_implante-dentario",
   "type": "procedimento",
   "client": "aro-odontologia",
-  "version": "1.0"
+  "version": "1.0",
+  "profissional": "dr-luiz"
 }
 ```
+
+> **Campo `profissional` obrigatório:** Usar "dr-[nome]", "dra-[nome]" ou "ambos".
+> Para conhecimento-negocio.md e regras-operacionais.md: usar "ambos".
+> Para PROCs exclusivos: usar o profissional correto.
+> Isso permite filtragem na busca vetorial por profissional e evita que documentos de profissionais diferentes se misturem.
 
 Ordem de indexação recomendada:
 1. conhecimento-negocio.md
 2. regras-operacionais.md
 3. Todos os PROC_XXX (um por um)
-4. regua-relacionamento.md
+4. Documentos de síntese (se existirem) — pasta `sintese/`
+
+---
+
+### Tabelas CSV — Ferramenta de Entrada, Não RAG
+
+Planilhas e tabelas CSV (ex: tabela de procedimentos) são **ferramentas de entrada da skill**, não documentos para indexar no Supabase.
+
+**Fluxo correto:**
+1. Dev/skill lê a tabela CSV
+2. Extrai colunas: PROCEDIMENTO, CATEGORIA, PROFISSIONAL, TEMPO_REALIZAÇÃO, RETORNO, VARIAÇÕES, VALOR, INDICADO_PARA
+3. Transforma cada linha em texto corrido para o PROC_XXX correspondente
+4. O PROC_XXX gerado (texto, não tabela) vai para o Supabase
+
+**Por quê:** Tabelas Markdown/CSV quebram a busca vetorial. O modelo embedding não consegue capturar semântica de células isoladas. O texto corrido gerado a partir da tabela é o que indexa com qualidade.
 
 ---
 
@@ -84,7 +104,11 @@ Table Name: documents
 Query Name: content
 Embedding: OpenAI Embeddings (text-embedding-ada-002)
 Top K: 5-10 documentos mais relevantes
+Chunk Size: 300-500 tokens
+Chunk Overlap: 40-60 tokens
 ```
+
+> **Por que overlap importa:** O overlap de 40-60 tokens garante que informações no limite de um chunk não sejam perdidas. Sem overlap, a pergunta "quais são os cuidados pós-procedimento?" pode retornar um chunk que termina antes dos cuidados começarem. Fonte: AWS RAG Best Practices.
 
 ### Window Buffer Memory
 

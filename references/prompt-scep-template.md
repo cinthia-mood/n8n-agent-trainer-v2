@@ -10,7 +10,7 @@
 
 Use este template como base. Adapte para o segmento e posicionamento do cliente.
 
-> ⚠️ **Limite crítico de tamanho:** O `prompt-comportamento.md` deve ter no máximo **~2000 tokens (~12.000 caracteres)**. Todo conhecimento factual (procedimentos, preços, regras, FAQ) vai no RAG — nunca no prompt. Um prompt gordo degrada a qualidade do modelo: com chat history + tool calls + tool outputs, cada request chega em 25-30K tokens. Quanto maior o prompt, mais o modelo perde foco nas regras do início.
+> ⚠️ **Limite crítico de tamanho:** O `prompt-comportamento.md` deve ter entre **500–1.500 tokens**. Fonte: Anthropic docs + AWS RAG best practices. Prompt acima de 1.500 tokens começa a degradar recall das regras à medida que o contexto cresce (histórico + RAG + tool calls chegam a 25-30K tokens totais). Todo conhecimento factual (procedimentos, preços, regras, FAQ) vai no RAG — nunca no prompt.
 
 ---
 
